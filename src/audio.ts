@@ -1,36 +1,68 @@
-import { superdough, samples } from '@strudel/web';
-import { controls } from '@strudel/core';
+import { samples, initStrudel, evaluate } from '@strudel/web';
 
-const { note } = controls;
 
-let isStarted = false;
+// Ensure Strudel is initialized only once
+let isInitialized = false;
 
 export const initAudio = async () => {
-    if (isStarted) return;
+    if (isInitialized) return;
+
     try {
-        await superdough(samples('github:tidalcycles/dirt-samples'));
-        isStarted = true;
-        console.log("Audio initialized");
+        // Initialize Strudel with default samples
+        initStrudel({
+            prebake: () => samples('github:tidalcycles/dirt-samples'),
+        });
+        isInitialized = true;
+        console.log("Audio Engine Initialized");
     } catch (e) {
-        console.error("Failed to initialize audio", e);
+        console.error("Audio Initialization Failed", e);
     }
 };
 
 export const playNote = (instrument: string, n: string) => {
-    // Triggers a single immediate note
-    note(n).s(instrument).play();
+    if (!isInitialized) {
+        console.warn("Audio not initialized yet!");
+        return;
+    }
+
+    try {
+        // Construct code string for evaluation
+        // This avoids scheduling issues by treating each hit as a unique mini-pattern
+        // Use s() for sound bank, note() for pitch
+        let code = '';
+        if (instrument === 'bd' || instrument === 'gm_kit') {
+            // For drums, we just play the sound directly if n is the sound name
+            // e.g. s("bd")
+            code = `s("${n}").play()`;
+        } else {
+            // For melodic instruments
+            code = `note("${n}").s("${instrument}").play()`;
+        }
+
+        evaluate(code);
+    } catch (e) {
+        console.error("Play Note Error", e);
+    }
 };
 
-// Simple loop toggle example (placeholder for more complex scheduling)
-let scheduler: any = null;
+let currentLoopScheduler: any = null;
 
-export const toggleLoop = (pattern: any) => {
-    if (scheduler) {
-        scheduler.stop();
-        scheduler = null;
+export const toggleLoop = (instrument: string) => {
+    if (currentLoopScheduler) {
+        currentLoopScheduler.stop();
+        currentLoopScheduler = null;
         return false;
-    } else {
-        scheduler = pattern.play();
+    }
+
+    // Example loop pattern code
+    const patternCode = `note("c3 [e3, g3] g3 c4").s("${instrument}").play()`;
+
+    try {
+        const result = evaluate(patternCode);
+        currentLoopScheduler = result; // evaluate returns the scheduler/cyclist
         return true;
+    } catch (e) {
+        console.error("Loop Error", e);
+        return false;
     }
 };
